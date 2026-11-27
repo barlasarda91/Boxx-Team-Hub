@@ -21,16 +21,30 @@ const statTile = (l, v, sub, color = BX.INK) => (
   </div>
 );
 
+const addDays = (d, n) => {
+  const t = new Date(`${d}T12:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + n);
+  return t.toISOString().slice(0, 10);
+};
+
 // Hours: the whole team's week from Square timecards, checked against the
 // standing schedule. Anything more than 5 minutes off is a variance.
+// Pages back through past weeks, so late check-ins older than this week
+// are still reviewable.
 export default function HoursTab({ isMobile }) {
   const [week, setWeek] = useState(null);
+  const [monday, setMonday] = useState(null);       // null = current week
+  const [currentMonday, setCurrentMonday] = useState(null);
   const [error, setError] = useState(null);
   const [open, setOpen] = useState(null); // member name → day pop-up
 
   const load = useCallback(() => {
-    api.get("/api/labor/week").then(setWeek).catch(e => setError(e.message));
-  }, []);
+    setWeek(null); setError(null);
+    api.get(`/api/labor/week${monday ? `?monday=${monday}` : ""}`).then(w => {
+      setWeek(w);
+      if (!monday) setCurrentMonday(w.monday);
+    }).catch(e => setError(e.message));
+  }, [monday]);
   useEffect(() => { load(); }, [load]);
 
   if (error) return (
@@ -45,6 +59,7 @@ export default function HoursTab({ isMobile }) {
   );
   if (!week) return <div style={bodyText({ padding: 20 })}>Pulling timecards from Square…</div>;
 
+  const isCurrent = !currentMonday || week.monday >= currentMonday;
   const totalMin = week.members.reduce((a, m) => a + m.week_minutes, 0);
   const totalVar = week.members.reduce((a, m) => a + m.variances.length, 0);
   const dailyOt = week.members.reduce((a, m) => a + m.daily_ot_min, 0);
@@ -54,10 +69,20 @@ export default function HoursTab({ isMobile }) {
   return (
     <div style={{ fontFamily: BX.MONO, fontWeight: 400, color: BX.INK, maxWidth: 980 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 12, marginBottom: 12, flexWrap: "wrap" }}>
-        <span style={{ fontFamily: BX.SERIF, fontSize: 17 }}>
-          This week · {week.monday.slice(5).replace("-", "/")} to {week.to.slice(5).replace("-", "/")}
+        <span style={{ display: "flex", alignItems: "baseline", gap: 2 }}>
+          <button onClick={() => setMonday(addDays(week.monday, -7))}
+            style={btnGhost({ fontSize: 10, padding: "5px 11px", borderColor: BX.LINEN })} title="Previous week">‹</button>
+          <span style={{ fontFamily: BX.SERIF, fontSize: 17, padding: "0 10px" }}>
+            {isCurrent ? "This week" : "Week of"} · {week.monday.slice(5).replace("-", "/")} to {week.to.slice(5).replace("-", "/")}
+          </span>
+          <button onClick={() => !isCurrent && setMonday(addDays(week.monday, 7) === currentMonday ? null : addDays(week.monday, 7))}
+            disabled={isCurrent}
+            style={btnGhost({ fontSize: 10, padding: "5px 11px", borderColor: BX.LINEN, opacity: isCurrent ? 0.35 : 1,
+              cursor: isCurrent ? "default" : "pointer" })} title="Next week">›</button>
         </span>
-        <span style={tag(BX.OLIVE)}>LIVE · SQUARE TIMECARDS</span>
+        {isCurrent
+          ? <span style={tag(BX.OLIVE)}>LIVE · SQUARE TIMECARDS</span>
+          : <span style={tag(BX.DRIFTWOOD)}>PAST WEEK · SQUARE TIMECARDS</span>}
         <span style={label({ fontSize: 8 })}>CA RULES · OVER 8H/DAY OR 40H/WEEK · NOBODY EXEMPT · {week.grace_min} MIN GRACE</span>
       </div>
 
@@ -82,7 +107,7 @@ export default function HoursTab({ isMobile }) {
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: isMobile ? "1fr 1fr" : "repeat(4, 1fr)", gap: 8, marginBottom: 8 }}>
-        {statTile("TEAM HOURS", hrs(totalMin), "SO FAR THIS WEEK")}
+        {statTile("TEAM HOURS", hrs(totalMin), isCurrent ? "SO FAR THIS WEEK" : "THAT WEEK")}
         {statTile("VARIANCES", totalVar, `OVER ${week.grace_min} MINUTES`, totalVar > 0 ? BX.AMBER : BX.INK)}
         {statTile("DAILY OT", hrs(dailyOt), "OVER 8H IN A DAY", dailyOt > 0 ? BX.AMBER : BX.INK)}
         {statTile("WEEKLY OT", hrs(weeklyOt), "OVER 40H · ESTIMATE", weeklyOt > 0 ? BX.AMBER : BX.INK)}
