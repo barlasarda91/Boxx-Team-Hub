@@ -518,6 +518,15 @@ hubRouter.get("/api/hub/overview", (req, res) => {
   catch { try { const raw = getSetting("monday_digest"); if (raw) digest = JSON.parse(raw); } catch {} }
   let waiting = {};
   try { waiting = waitingSummary(); } catch {}
+  // Who the owner sits down with today — 1:1s dated today that aren't closed yet
+  const meetingsToday = db.prepare(`
+    SELECT o.id, o.status, d.id AS domain_id, u.name AS member_name
+    FROM one_on_ones o
+    JOIN domains d ON d.id = o.domain_id
+    LEFT JOIN users u ON u.id = d.owner_user_id
+    WHERE o.meeting_date = ? AND o.status != 'closed' AND d.active = 1
+    ORDER BY u.name
+  `).all(today);
   // Jobs whose most recent run failed (last 7 days): the owner should hear
   // about a dead Square token or revoked Gmail grant from the app, not silence.
   const jobAlerts = db.prepare(`
@@ -525,7 +534,7 @@ hubRouter.get("/api/hub/overview", (req, res) => {
     WHERE s.id = (SELECT MAX(id) FROM sync_log WHERE job_type = s.job_type)
       AND s.status = 'error' AND s.started_at >= ?
   `).all(new Date(Date.now() - 7 * 86400000).toISOString());
-  res.json({ today, tiles, queue, week, recent_check_ins: recentCheckIns, pulse_trends: pulseTrends, digest, waiting, job_alerts: jobAlerts });
+  res.json({ today, tiles, queue, week, recent_check_ins: recentCheckIns, pulse_trends: pulseTrends, digest, waiting, job_alerts: jobAlerts, meetings_today: meetingsToday });
 });
 
 // ─── 1:1 agendas ──────────────────────────────────────────────────────────────

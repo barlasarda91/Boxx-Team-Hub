@@ -155,7 +155,7 @@ function DigestDetail({ kind, digest, onClose }) {
 }
 
 // Owner dashboard: stat tiles, the decision queue, this week, latest pulses.
-export default function HubOverview({ onOpenDomain, isMobile, T, meName }) {
+export default function HubOverview({ onOpenDomain, onOpenOneOnOne, isMobile, T, meName }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [resolving, setResolving] = useState(null);   // decision being resolved: {id, state}
@@ -199,6 +199,25 @@ export default function HubOverview({ onOpenDomain, isMobile, T, meName }) {
 
   return (
     <div style={{ fontFamily: BX.MONO, fontWeight: 400, color: BX.INK }}>
+
+      {/* Who the owner sits down with today — tap a name to open that 1:1 */}
+      <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12, flexWrap: "wrap" }}>
+        <span style={label({ fontSize: 8, letterSpacing: "0.2em" })}>MEETING TODAY</span>
+        {(data.meetings_today || []).length === 0 ? (
+          <span style={{ fontSize: 11, color: BX.DRIFTWOOD }}>no 1:1s on the calendar</span>
+        ) : data.meetings_today.map(m => (
+          <button key={m.id} onClick={() => onOpenOneOnOne && onOpenOneOnOne({ role: "owner", domain_id: m.domain_id })}
+            style={{ display: "flex", gap: 8, alignItems: "baseline", padding: "6px 12px", cursor: "pointer",
+              background: BX.PARCHMENT, border: `1px solid ${m.status === "published" ? BX.OLIVE : BX.AMBER}`,
+              fontFamily: BX.MONO }}>
+            <span style={{ fontFamily: BX.SERIF, fontSize: 14, color: BX.INK }}>{m.member_name}</span>
+            <span style={{ fontSize: 7, letterSpacing: "0.14em",
+              color: m.status === "published" ? BX.OLIVE : BX.AMBER }}>
+              {m.status === "published" ? "AGENDA PUBLISHED" : "AGENDA DRAFT"}
+            </span>
+          </button>
+        ))}
+      </div>
 
       {/* Something automatic is failing — say so, don't leave it in a log table */}
       {(data.job_alerts || []).length > 0 && (
